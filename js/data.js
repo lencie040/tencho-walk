@@ -26,7 +26,7 @@ export const COUNTRIES = [
 export const CHARACTERS = [
   {
     id: 1, name: 'ちいさな姫 フルリーア', short: 'フルリーア', rank: 'SS', cost: 4.5, country: 'フルリーア国',
-    stats: { hp: 45, atk: 35, def: 29, com: 44, spd: 107, int: 37 }, el: ['氷', '飛'], img: '0001', h: 1,
+    stats: { hp: 45, atk: 35, def: 29, com: 44, spd: 107, int: 37 }, el: ['氷', '飛'], img: '0001', h: 1, model: true,
     voice: { hello: 'なのです！', win: 'なのです！', hurt: 'はわわ...', far: 'ふえぇぇぇ' },
     kit: {
       active: { name: 'ふえぇぇぇ', mp: 10, target: 'all', power: 30, evade: 1, fx: 'star', text: '敵全体に威力30の弾幕。次の敵の攻撃を1回かわす。' },

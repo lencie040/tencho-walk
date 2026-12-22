@@ -2,7 +2,7 @@
 import { GACHA, BOSSES, COUNTRIES, ENEMIES, REACH, TITLE, charById } from './data.js';
 import { bearing, distance, fmtDist, local, move, rng, tileCorner } from './geo.js';
 import { Game } from './game.js';
-import { WalkMeter } from './walk.js';
+import { Gait, WalkMeter } from './walk.js';
 import { spawnsNear } from './spawns.js';
 import { Places, kindName } from './poi.js';
 import { Gps, Stroll } from './gps.js';
@@ -36,7 +36,7 @@ const app = {
 };
 globalThis.app = app; // 動作確認用
 
-let field, world, gps, stroll, meter = new WalkMeter(), cur = null, target = null, trail = [], walking = 0, walkMode = null, lock = null, booted = false;
+let field, world, gps, stroll, meter = new WalkMeter(), gait = new Gait(), cur = null, target = null, trail = [], stand = null, walking = 0, walkMode = null, lock = null, booted = false;
 
 // ---------- 起動 ----------
 const saveKey = (demo) => (demo ? 'tencho-walk.demo' : 'tencho-walk.save');
@@ -118,7 +118,7 @@ async function onFix(fix) {
   if (fix.lon < 122 || fix.lon > 154.5 || fix.lat < 20 || fix.lat > 46) { message('gps', '<b>いまは日本の中だけで遊べます</b><div class="row"><button class="btn sm" data-act="todemo">おためし散歩にする</button></div>'); return; }
   message('gps', null);
   if (fix.acc > 150 && booted) return;
-  target = app.pos;
+  target = app.pos; gait.push(fix);
   if (fix.demo) app.game.s.pos = app.pos;
   // 前回アプリを閉じた場所からの直線距離も、歩ける速さなら数える
   if (!booted && !fix.demo && app.game.s.last) meter.push(app.game.s.last);
@@ -154,8 +154,9 @@ function loop(t = 0) {
   if (target && !field.free) {
     const d = distance(cur, target), k = d > 400 ? 1 : 1 - Math.exp(-dt * (app.demo ? 9 : 2.6));
     const nx = { lon: cur.lon + (target.lon - cur.lon) * k, lat: cur.lat + (target.lat - cur.lat) * k }, step = distance(cur, nx);
-    walking = step / Math.max(dt, 0.01) > 0.35 ? 1 : 0;
-    if (step > 0.02) { if (step < 60) face(cur, nx); else trail = []; cur = nx; }
+    walking = gait.on() ? 1 : 0;
+    if (walking) face(gait.heading);
+    if (step > 0.02) { if (step >= 60) trail = []; cur = nx; }
     if (distance(world.origin, cur) > 1500) { world.setOrigin(cur); trail = []; }
     field.look(cur);
     if (stroll) stroll.bearing = field.bearing;
@@ -163,12 +164,14 @@ function loop(t = 0) {
   }
   field.map.triggerRepaint();
 }
-function face(a, b) { const turn = Math.sin(((bearing(a, b) - field.bearing) * Math.PI) / 180); if (Math.abs(turn) > 0.3) for (const g of world.party) g.userData.dir = (turn > 0 ? -1 : 1) * (charById(+g.userData.key.slice(1)).flip ? 1 : -1); }
+function face(deg) { const turn = Math.sin(((deg - field.bearing) * Math.PI) / 180); if (Math.abs(turn) > 0.3) for (const g of world.party) g.userData.dir = (turn > 0 ? -1 : 1) * (charById(+g.userData.key.slice(1)).flip ? 1 : -1); }
 function frame(dt, unit) {
-  const l = local(world.origin, cur), p = { x: l.x, z: -l.y };
-  if (!trail.length) { const b = ((field.bearing + 180 + 38) * Math.PI) / 180; trail = [p, { x: p.x + Math.sin(b) * unit * 220, z: p.z - Math.cos(b) * unit * 220 }]; }
-  else if (Math.hypot(trail[0].x - p.x, trail[0].z - p.z) > unit * 2) { trail.unshift(p); if (trail.length > 160) trail.pop(); }
-  world.placeParty(app.game.s.order, [p, ...trail], unit, walking, Math.sin((field.map.getPitch() * Math.PI) / 180));
+  const at = (q) => { const l = local(world.origin, q); return { x: l.x, z: -l.y }; }, p = at(cur);
+  // 仲間は、先頭が最後に歩いた場所から後ろに並ぶ。道のりはゆれをならした位置で記録し、GPSがふらついても寄ってこないようにする
+  if (walking || !trail.length) stand = p;
+  if (!trail.length) { const b = ((field.bearing + 180 + 66) * Math.PI) / 180; trail = [p, { x: p.x + Math.sin(b) * unit * 220, z: p.z - Math.cos(b) * unit * 220 }]; }
+  else if (walking) { const q = app.demo ? p : at(gait.tail); if (Math.hypot(trail[0].x - q.x, trail[0].z - q.z) > unit * 2) { trail.unshift(q); if (trail.length > 160) trail.pop(); } }
+  world.placeParty(app.game.s.order, p, [stand, ...trail], unit, walking, Math.sin((field.map.getPitch() * Math.PI) / 180), gait.heading);
 }
 
 // ---------- 毎秒 ----------

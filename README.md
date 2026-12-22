@@ -43,6 +43,8 @@
 
 1. `img/` に全身 `0006.webp` と顔 `0006f.webp` を置く
 2. `js/data.js` の `CHARACTERS` に1件足す
+3. 3Dモデルがあれば `models/` に `0006.glb` と、駅の上に立つ姿の絵 `0006.webp` を置き、2 の行に `model: true` を書く（なければ `img/` の絵のまま地図に出ます）
+   - GLB は高さ1.5・正面が+Z・足もとが原点・2MBまで。動きの名前は `Idle` `Walk` `Wave`、輪郭線の材質の名前は `Outline`
 
 仲間と編成の画面には自動で出ます。出撃人数は同じファイルの `TEAM` です。
 
@@ -65,4 +67,4 @@ node --test tests/*.test.mjs
 - `data/` は © OpenStreetMap contributors、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
 - 地図の表示は © OpenFreeMap © OpenMapTiles Data from OpenStreetMap
 - `lib/` の MapLibre GL JS・three.js・PeerJS は、それぞれのライセンス（`lib/LICENSES.txt`）
-- キャラクターとイラスト（`img/`）の権利は作者にあります
+- キャラクターとイラスト・3Dモデル（`img/`・`models/`）の権利は作者にあります

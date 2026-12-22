@@ -5,6 +5,7 @@ import { blobTexture, glowTexture } from './util.js';
 import { enemyTexture } from './sprites.js';
 import { CHARACTERS, COUNTRIES, ENEMIES, charById, TEAM } from './data.js';
 import { local, mpp } from './geo.js';
+import { Actor, VIEW, loadModel } from './model.js';
 
 const V3 = THREE.Vector3;
 // 色つきの部品を1つの形にまとめて、描く回数を減らす
@@ -69,28 +70,40 @@ export class World {
     this.flat = new THREE.PlaneGeometry(1, 1); this.flat.rotateX(-Math.PI / 2);
     this.shadowMat = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55 });
     this.mats = new Map(); this.boards = new Set();
+    this.flank = -1; this.split = false; // 仲間がいる側（-1=左） / 両わきに分かれているか
     this.party = CHARACTERS.map((c) => { const g = this.board('c' + c.id, 0.001); front.add(g); return g; });
     this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 6, 18, 1, true).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: '#ffd45e', transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.pillar.visible = false; scene.add(this.pillar);
-    this.layer = { id: 'world', type: 'custom', renderingMode: '3d', onAdd: (map, gl) => this.init(map, gl), render: (gl, a) => this.render(a) };
+    this.layer = { id: 'world', type: 'custom', renderingMode: '3d', onAdd: (map, gl) => this.init(map, gl), prerender: () => this.prerender(), render: (gl, a) => this.render(a) };
   }
-  // 立て看板のように、いつもカメラを向く絵。key: c1=キャラ1  e:kumopoko=敵
+  // 立て看板のように、いつもカメラを向く絵。key: c1=キャラ1  k1=駅の上に立つキャラ1  e:kumopoko=敵
   board(key, px) {
     const g = new THREE.Group(), mesh = new THREE.Mesh(this.plane, this.boardMat(key)), sh = new THREE.Mesh(this.flat, this.shadowMat);
-    mesh.rotation.order = 'YXZ'; g.add(sh, mesh); g.userData = { mesh, sh, px, key, aspect: 1 };
+    mesh.rotation.order = 'YXZ'; sh.renderOrder = -1; g.add(sh, mesh); g.userData = { mesh, sh, px, key, aspect: 1 };
     const m = this.boardMat(key); m.userData.ready.then((a) => { g.userData.aspect = a; });
     return g;
   }
   boardMat(key) {
     if (this.mats.has(key)) return this.mats.get(key);
-    const m = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, toneMapped: false });
-    if (key[0] === 'c') {
-      m.visible = false;
-      m.userData.ready = new THREE.TextureLoader().loadAsync(`img/${charById(+key.slice(1)).img}.webp`).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.map = t; m.visible = true; m.needsUpdate = true; this.field.map.triggerRepaint(); return t.image.width / t.image.height; }).catch(() => 1);
+    // 歩くキャラと敵は、足もとが手前のものほど後に描いて重ねる
+    const depth = key[0] === 'k', m = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, toneMapped: false, depthTest: depth, depthWrite: depth });
+    if (key[0] !== 'e') {
+      m.visible = false; const c = charById(+key.slice(1)), pic = (dir) => new THREE.TextureLoader().loadAsync(`${dir}/${c.img}.webp`);
+      m.userData.ready = (depth && c.model ? pic('models').catch(() => pic('img')) : pic('img')).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.map = t; m.visible = true; m.needsUpdate = true; this.field.map.triggerRepaint(); return t.image.width / t.image.height; }).catch(() => 1);
     } else {
       const [, id, gold] = key.split(':'); m.map = enemyTexture(id, ENEMIES[id], !!gold); m.userData.ready = Promise.resolve(1);
     }
     this.mats.set(key, m); return m;
+  }
+  // 3Dモデルのあるキャラは、読み込めたら絵と入れかえる。失敗したら絵のままにして、30秒後にもう一度ためす
+  // （駅の上に立つ姿は数が多いので、3Dモデルから撮った絵 models/xxxx.webp を使う）
+  dress(g, id) {
+    const u = g.userData, c = charById(id);
+    if (!c.model || u.actor || u.retry > this.time) return;
+    u.retry = this.time + 30;
+    loadModel(c.img).then((m) => {
+      if (!u.actor) { u.actor = new Actor(m, 0.3, 104 * this.field.map.getPixelRatio()); u.mesh.material = u.actor.material; }
+    }).catch((e) => console.warn('3Dモデルを読めませんでした', e));
   }
   init(map, gl) {
     this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
@@ -124,17 +137,26 @@ export class World {
     const owner = it.owner ?? 3;
     g.add(new THREE.Mesh(b, this.tint[owner]), new THREE.Mesh(this.beamGeo, this.beam[owner]));
     g.userData = { px: (it.kind === 'm' ? 128 : 104) + it.size * 9, island: true };
-    if (it.leader) { const c = this.board('c' + it.leader, 0); c.userData.fixed = 0.36; c.position.set(0.16, 0.66, 0.2); g.add(c); g.userData.leader = c; }
+    if (it.leader) { const c = this.board('k' + it.leader, 0); c.userData.fixed = 0.36; c.position.set(0.16, 0.66, it.kind === 'm' ? 0.38 : 0.25); g.add(c); g.userData.leader = c; }
     return g;
   }
   aim(g, scale, sinP) { // 立て看板をカメラへ向ける
     const u = g.userData, yaw = (-this.field.map.getBearing() * Math.PI) / 180;
-    u.mesh.scale.set(scale * u.aspect * (u.dir || 1), scale, 1); u.mesh.rotation.y = yaw - (g.parent?.rotation.y || 0) ; u.mesh.rotation.x = -(1 - sinP) * 1.1;
+    if (u.actor) u.mesh.scale.set(scale * VIEW.w, scale * VIEW.h, 1); else u.mesh.scale.set(scale * u.aspect * (u.dir || 1), scale, 1);
+    u.mesh.rotation.y = yaw - (g.parent?.rotation.y || 0) ; u.mesh.rotation.x = -(1 - sinP) * 1.1;
     u.sh.scale.setScalar(scale * 0.62); u.sh.position.y = scale * 0.004;
+  }
+  // 3Dモデルの絵は、地図を描きはじめる前に描いておく
+  prerender() {
+    const list = this.origin && !this.field.free ? this.party.filter((g) => g.visible && g.userData.actor?.due()) : []; if (!list.length) return;
+    const r = this.renderer, c = r.domElement; r.resetState();
+    // 真上に近い角度から見ると前髪で顔がかくれるので、地図より低い角度から写す
+    for (const g of list) g.userData.actor.draw(r, (90 - this.field.map.getPitch()) * 0.005);
+    r.setRenderTarget(null); r.setViewport(0, 0, c.width, c.height); r.resetState();
   }
   render(args) {
     if (!this.origin || this.field.free) return;
-    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.prev || now)); this.prev = now; this.time = now;
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.prev || now)); this.prev = now; this.time = now; this.dt = dt;
     const map = this.field.map, zoom = map.getZoom(), unit = mpp(this.origin.lat, zoom), sinP = Math.sin((map.getPitch() * Math.PI) / 180), shrink = 0.62 + 0.38 * Math.min(1, Math.max(0, (zoom - 15.7) / 2));
     this.onFrame?.(dt, unit * shrink);
     for (const o of this.objects.values()) {
@@ -155,18 +177,24 @@ export class World {
     this.renderer.render(this.front, this.camera);
     this.renderer.resetState();
   }
-  // 出撃メンバーの並び。trail: 先頭が通った場所
-  placeParty(order, trail, unit, walking, sinP) {
+  // 出撃メンバーの並び。lead: 先頭の場所  trail: 先頭が通った場所  heading: 先頭が進む方角
+  placeParty(order, lead, trail, unit, walking, sinP, heading) {
     this.party.forEach((g) => { g.visible = false; });
     order.slice(0, TEAM).forEach((id, i) => {
       const g = this.party[CHARACTERS.findIndex((c) => c.id === id)], c = charById(id), gap = i * 34 * unit;
-      let p = trail[0], left = gap;
-      for (let n = 1; n < trail.length && left > 0; n++) { const a = trail[n - 1], b = trail[n], d = Math.hypot(a.x - b.x, a.z - b.z); if (d >= left) { p = { x: a.x + ((b.x - a.x) * left) / d, z: a.z + ((b.z - a.z) * left) / d }; left = 0; } else { p = b; left -= d; } }
-      // まっすぐ歩いても重ならないよう、左右に少しずらす
-      const yaw = (this.field.map.getBearing() * Math.PI) / 180, off = i ? (i % 2 ? 1 : -1) * 17 * unit : 0;
-      g.visible = true; g.position.set(p.x + Math.cos(yaw) * off, 0, p.z + Math.sin(yaw) * off);
+      let p = i ? trail[0] : lead, left = gap, from = null;
+      for (let n = 1; n < trail.length && left > 0; n++) { const a = trail[n - 1], b = trail[n], d = Math.hypot(a.x - b.x, a.z - b.z); if (d >= left) { from = b; p = { x: a.x + ((b.x - a.x) * left) / d, z: a.z + ((b.z - a.z) * left) / d }; left = 0; } else { p = b; left -= d; } }
+      // 先頭とたがいにかくれないよう、横にはいつも幅をあける。横へ歩くときは後ろに1列、画面の奥や手前へ歩くときは両わきに分かれる
+      const yaw = (this.field.map.getBearing() * Math.PI) / 180, side = (p.x - trail[0].x) * Math.cos(yaw) + (p.z - trail[0].z) * Math.sin(yaw);
+      if (i === 1) { const r = side / gap; if (Math.abs(r) > 0.3) this.flank = Math.sign(r); this.split = Math.abs(r) < (this.split ? 0.6 : 0.4); }
+      const off = i ? (this.split && i % 2 === 0 ? -1 : 1) * this.flank * (48 + 34 * ((this.split ? Math.ceil(i / 2) : i) - 1)) * unit - side : 0;
+      // 仲間は少し遅れて、走って追いつく（遠すぎるときは、すぐその場所へ）
+      const dx = p.x + Math.cos(yaw) * off - g.position.x, dz = p.z + Math.sin(yaw) * off - g.position.z, d = Math.hypot(dx, dz) / unit, k = i && d < 200 ? Math.min(1 - Math.exp(-this.dt * 6), (150 * this.dt) / (d || 1)) : 1;
+      g.visible = true; g.position.x += dx * k; g.position.z += dz * k;
       const bob = walking ? Math.abs(Math.sin(this.time * 7 + i * 1.1)) * 0.07 : Math.sin(this.time * 2 + i) * 0.012, s = (i ? 70 : 104) * (0.35 + 0.65 * c.h) * unit;
-      this.aim(g, s, sinP); g.userData.mesh.position.y = s * (0.02 + bob);
+      this.dress(g, id);
+      const u = g.userData; if (u.actor) { if (!i) u.face = Math.PI * (1 - heading / 180); else if (from) u.face = Math.atan2(p.x - from.x, p.z - from.z); u.actor.step(this.dt, walking, u.face ?? 0, -yaw); }
+      this.aim(g, s, sinP); u.mesh.position.y = s * (u.actor ? VIEW.y : 0.02 + bob);
     });
   }
   // 画面で押した場所にいちばん近いもの

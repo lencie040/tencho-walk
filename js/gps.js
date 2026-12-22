@@ -6,7 +6,7 @@ export class Gps {
     if (!navigator.geolocation) { this.onError('nogps'); return; }
     this.stop();
     this.id = navigator.geolocation.watchPosition(
-      (p) => this.onFix({ lon: p.coords.longitude, lat: p.coords.latitude, acc: p.coords.accuracy, t: p.timestamp > 1e12 ? p.timestamp : Date.now() }),
+      (p) => this.onFix({ lon: p.coords.longitude, lat: p.coords.latitude, acc: p.coords.accuracy, speed: p.coords.speed, heading: p.coords.heading, t: p.timestamp > 1e12 ? p.timestamp : Date.now() }),
       (e) => this.onError(e.code === 1 ? 'denied' : e.code === 2 ? 'unavailable' : 'timeout'),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   }

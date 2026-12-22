@@ -32,6 +32,10 @@ CHAIN = re.compile(r'^(イオン(?!シネマ|薬局|銀行|ペット|バイク|�
 MALL_NAME = re.compile(r'イオンモール|イオンタウン|イオンスタイル|イオンレイクタウン|ららぽーと|^アリオ|イトーヨーカドー|'
                        r'ショッピングモール|ショッピングセンター|ショッピングパーク|アウトレット')
 NOT_MALL = re.compile(r'商店街|駐車|駐輪|立体P|パーキング|バス|行き|前$|入口|出口|交差点|跡地|建設|予定|倉庫|事務所|店員')
+# shop=mall / department_store と登録されていても、モールとは呼びにくい店
+SMALL_SHOP = re.compile(r'無印良品|ダイソー|セリア|キャンドゥ|ロフト|LOFT|ドン・?キホーテ|ドンキ|ニトリ|トライアル|ラ・ムー|ニシムタ|ナフコ|ホームセンター|リサイクル|'
+                        r'Duty Free|免税|しまむら|ユニクロ|UNIQLO|コーナン|カインズ|コメリ|ハードオフ|ブックオフ|セカンドストリート|業務スーパー|道の駅|'
+                        r'まいばすけっと|マックスバリュ|ザ・ビッグ|イオンリカー|イオンバイク')
 PARK_NAME = re.compile(r'公園|遊園|庭園|緑地|広場')
 
 
@@ -74,7 +78,7 @@ def classify(t):
         if t['leisure'] == 'park' or PARK_NAME.search(name):
             return 'p'
         return None
-    if name and not NOT_MALL.search(name) and not any(k in t for k in ('highway', 'public_transport', 'amenity', 'office')):
+    if name and not NOT_MALL.search(name) and not SMALL_SHOP.search(name) and not any(k in t for k in ('highway', 'public_transport', 'amenity', 'office')):
         shop = t.get('shop')
         if shop in ('mall', 'department_store'):
             return 'm'
@@ -89,6 +93,24 @@ def station_name(t):
     name = (t.get('name:ja') or t.get('name')).strip()
     name = re.split(r'[;；]', name)[0].strip()
     return name[:-1] if len(name) > 2 and name.endswith('駅') else name
+
+
+def mall_name(t):
+    name = (t.get('name:ja') or t.get('name')).strip()
+    branch = (t.get('branch:ja') or t.get('branch') or '').strip()
+    return f'{name} {branch}' if branch and norm(branch) not in norm(name) and norm(re.sub('店$', '', branch)) not in norm(name) else name
+
+
+def tell_apart(malls, stations):
+    """「イオンモール」のように名前だけでは区別できない所に、最寄り駅を付ける。"""
+    count = defaultdict(int)
+    for m in malls:
+        count[m['key']] += 1
+    for m in malls:
+        if count[m['key']] > 1:
+            d, near = min(((metres(m['pos'], s['pos']), s['name']) for s in stations if abs(s['pos'][1] - m['pos'][1]) < 0.06), default=(9e9, ''))
+            if d < 6000:
+                m['name'] = f"{m['name']}（{near}駅{'前' if d < 400 else '近く'}）"
 
 
 def cluster(items, same, reach):
@@ -225,7 +247,7 @@ def main(src, out):
                 c = g.centroid if g.contains(g.centroid) else g.representative_point()
             else:
                 c = g.centroid
-            name = station_name(t) if kind == 's' else (t.get('name:ja') or t.get('name') or '').strip()
+            name = station_name(t) if kind == 's' else mall_name(t) if kind == 'm' else (t.get('name:ja') or t.get('name') or '').strip()
             key = ('n' if raw[0] == 'n' else 'r' if raw[0] == 'a' and num % 2 else 'w', osm)
             prev = found[kind].get(key)
             if prev and prev['area'] >= area:
@@ -245,6 +267,7 @@ def main(src, out):
         'm': merge_malls(list(found['m'].values())),
         'p': merge_parks(list(found['p'].values())),
     }
+    tell_apart(pois['m'], pois['s'])
     print({k: len(v) for k, v in pois.items()})
     for k, n in MINIMUM.items():
         if len(pois[k]) < n:

@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /tmp/poi.osm.pbf
-          key: poi-v2-${{ steps.month.outputs.m }}
+          key: poi-v3-${{ steps.month.outputs.m }}
       - name: 日本のOpenStreetMapデータを取得（Geofabrik）
         if: steps.cache.outputs.cache-hit != 'true'
         run: curl -fL --retry 3 -o /tmp/japan.osm.pbf https://download.geofabrik.de/asia/japan-latest.osm.pbf
@@ -35,14 +35,16 @@ jobs:
           osmium tags-filter /tmp/japan.osm.pbf -o /tmp/poi.osm.pbf \
             nwr/railway=station,halt,tram_stop \
             nwr/leisure=park,garden,playground \
-            nwr/shop=mall,department_store \
-            'nwr/name=*イオン*,*ヨーカドー*,*アリオ*,*ららぽーと*,*そよら*,*ゆめタウン*,*アピタ*,*フジグラン*,*プラザ*,*イズミヤ*,*ショッピングモール*,*ショッピングセンター*,*ショッピングパーク*,*アウトレット*' \
+            nwr/shop=mall,department_store,supermarket,general \
+            nwr/landuse=retail \
+            'nwr/name=*ショッピングモール*' 'nwr/name=*ショッピングセンター*' 'nwr/name=*ショッピングパーク*' 'nwr/name=*アウトレット*' \
+            'nwr/name=*イオン*' 'nwr/name=*ヨーカドー*' 'nwr/name=*アリオ*' 'nwr/name=*ららぽーと*' \
             r/admin_level=4
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: /tmp/poi.osm.pbf
-          key: poi-v2-${{ steps.month.outputs.m }}
+          key: poi-v3-${{ steps.month.outputs.m }}
       - name: 形を組み立てる
         run: osmium export /tmp/poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o /tmp/poi.geojsonseq
       - name: ゲーム用のデータを作る

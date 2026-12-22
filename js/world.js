@@ -5,9 +5,9 @@ import { blobTexture, glowTexture } from './util.js';
 import { enemyTexture } from './sprites.js';
 import { CHARACTERS, COUNTRIES, ENEMIES, charById, TEAM } from './data.js';
 import { local, mpp } from './geo.js';
-import { Actor, VIEW, loadModel } from './model.js';
+import { Actor, loadModel } from './model.js';
 
-const V3 = THREE.Vector3;
+const V3 = THREE.Vector3, tall = (c) => 0.35 + 0.65 * c.h; // 小さなキャラは、地図では少し大きめに出す
 // 色つきの部品を1つの形にまとめて、描く回数を減らす
 class Shape {
   constructor() { this.pos = []; this.nor = []; this.col = []; }
@@ -55,7 +55,7 @@ function parkShapes() {
 
 export class World {
   constructor(field) {
-    this.field = field; this.origin = null; this.objects = new Map(); this.time = 0; this.goal = null; this.onFrame = null;
+    this.field = field; this.origin = null; this.objects = new Map(); this.time = 0; this.goal = null; this.onFrame = null; this.lag = 0; // lag: 1コマにかかる時間の平均
     const scene = this.scene = new THREE.Scene(), front = this.front = new THREE.Scene();
     for (const s of [scene, front]) { s.add(new THREE.HemisphereLight('#ffffff', '#b9a8d8', 2.1)); const d = new THREE.DirectionalLight('#fff3d8', 1.7); d.position.set(-0.5, 1, 0.7); s.add(d); }
     this.camera = new THREE.Camera();
@@ -102,7 +102,7 @@ export class World {
     if (!c.model || u.actor || u.retry > this.time) return;
     u.retry = this.time + 30;
     loadModel(c.img).then((m) => {
-      if (!u.actor) { u.actor = new Actor(m, 0.3, 104 * this.field.map.getPixelRatio()); u.mesh.material = u.actor.material; }
+      if (!u.actor) { u.actor = new Actor(m, { ...c.model, px: 104 * tall(c) * this.field.map.getPixelRatio() }); u.mesh.material = u.actor.material; }
     }).catch((e) => console.warn('3Dモデルを読めませんでした', e));
   }
   init(map, gl) {
@@ -142,13 +142,15 @@ export class World {
   }
   aim(g, scale, sinP) { // 立て看板をカメラへ向ける
     const u = g.userData, yaw = (-this.field.map.getBearing() * Math.PI) / 180;
-    if (u.actor) u.mesh.scale.set(scale * VIEW.w, scale * VIEW.h, 1); else u.mesh.scale.set(scale * u.aspect * (u.dir || 1), scale, 1);
+    if (u.actor) u.mesh.scale.set(scale * u.actor.view.w, scale * u.actor.view.h, 1); else u.mesh.scale.set(scale * u.aspect * (u.dir || 1), scale, 1);
     u.mesh.rotation.y = yaw - (g.parent?.rotation.y || 0) ; u.mesh.rotation.x = -(1 - sinP) * 1.1;
     u.sh.scale.setScalar(scale * 0.62); u.sh.position.y = scale * 0.004;
   }
   // 3Dモデルの絵は、地図を描きはじめる前に描いておく
   prerender() {
-    const list = this.origin && !this.field.free ? this.party.filter((g) => g.visible && g.userData.actor?.due()) : []; if (!list.length) return;
+    let list = this.origin && !this.field.free ? this.party.filter((g) => g.visible && g.userData.actor?.due()) : []; if (!list.length) return;
+    // 1秒に25コマより遅い端末では、いちばん長く待っている1人ずつ描いて、地図の動きを止めない
+    if (this.lag > 0.04) { const old = Math.min(...list.map((g) => g.userData.actor.shotAt)); list = list.filter((g) => g.userData.actor.shotAt === old); }
     const r = this.renderer, c = r.domElement; r.resetState();
     // 真上に近い角度から見ると前髪で顔がかくれるので、地図より低い角度から写す
     for (const g of list) g.userData.actor.draw(r, (90 - this.field.map.getPitch()) * 0.005);
@@ -156,7 +158,7 @@ export class World {
   }
   render(args) {
     if (!this.origin || this.field.free) return;
-    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.prev || now)); this.prev = now; this.time = now; this.dt = dt;
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.prev || now)); this.prev = now; this.time = now; this.dt = dt; this.lag += (dt - this.lag) * 0.05;
     const map = this.field.map, zoom = map.getZoom(), unit = mpp(this.origin.lat, zoom), sinP = Math.sin((map.getPitch() * Math.PI) / 180), shrink = 0.62 + 0.38 * Math.min(1, Math.max(0, (zoom - 15.7) / 2));
     this.onFrame?.(dt, unit * shrink);
     for (const o of this.objects.values()) {
@@ -191,10 +193,10 @@ export class World {
       // 仲間は少し遅れて、走って追いつく（遠すぎるときは、すぐその場所へ）
       const dx = p.x + Math.cos(yaw) * off - g.position.x, dz = p.z + Math.sin(yaw) * off - g.position.z, d = Math.hypot(dx, dz) / unit, k = i && d < 200 ? Math.min(1 - Math.exp(-this.dt * 6), (150 * this.dt) / (d || 1)) : 1;
       g.visible = true; g.position.x += dx * k; g.position.z += dz * k;
-      const bob = walking ? Math.abs(Math.sin(this.time * 7 + i * 1.1)) * 0.07 : Math.sin(this.time * 2 + i) * 0.012, s = (i ? 70 : 104) * (0.35 + 0.65 * c.h) * unit;
+      const bob = walking ? Math.abs(Math.sin(this.time * 7 + i * 1.1)) * 0.07 : Math.sin(this.time * 2 + i) * 0.012, s = (i ? 70 : 104) * tall(c) * unit;
       this.dress(g, id);
       const u = g.userData; if (u.actor) { if (!i) u.face = Math.PI * (1 - heading / 180); else if (from) u.face = Math.atan2(p.x - from.x, p.z - from.z); u.actor.step(this.dt, walking, u.face ?? 0, -yaw); }
-      this.aim(g, s, sinP); u.mesh.position.y = s * (u.actor ? VIEW.y : 0.02 + bob);
+      this.aim(g, s, sinP); u.mesh.position.y = s * (u.actor ? u.actor.view.y : 0.02 + bob);
     });
   }
   // 画面で押した場所にいちばん近いもの

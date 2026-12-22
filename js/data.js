@@ -37,7 +37,7 @@ export const CHARACTERS = [
   },
   {
     id: 2, name: '翠晶覚醒 ばぼちゃん', short: 'ばぼちゃん', rank: 'S', cost: 4.0, country: 'バボ国',
-    stats: { hp: 125, atk: 80, def: 125, com: 100, spd: 50, int: 120 }, el: ['電', '草'], img: '0002', h: 0.62,
+    stats: { hp: 125, atk: 80, def: 125, com: 100, spd: 50, int: 120 }, el: ['電', '草'], img: '0002', h: 0.62, model: { side: 0.15, w: 2 },
     voice: { hello: '301', win: 'ホライゾン', hurt: '...！', far: 'ネメシス' },
     kit: {
       active: { name: '301', mp: 14, target: 'one', power: 50, hits: 2, recoil: 1, fx: 'bolt', text: '敵1体に威力50の雷を2回。次のターンは動けない。' },
@@ -47,7 +47,7 @@ export const CHARACTERS = [
   },
   {
     id: 3, name: '闇夜の舞踏会 グラムシェー', short: 'グラムシェー', rank: 'SS', cost: 4.3, country: 'レー国',
-    stats: { hp: 75, atk: 73, def: 45, com: 67, spd: 42, int: 180 }, el: ['闇', '飛'], img: '0003', h: 1,
+    stats: { hp: 75, atk: 73, def: 45, com: 67, spd: 42, int: 180 }, el: ['闇', '飛'], img: '0003', h: 1, model: { side: -0.25 },
     voice: { hello: '暗がりの城へ', win: '真宵の深度', hurt: '...っ', far: '御伽噺の闇' },
     kit: {
       active: { name: '暗がりの城', mp: 12, target: 'all', power: 0, blind: 2, fx: 'moon', text: '敵全体を2ターン暗闇にする（攻撃が半分はずれる）。' },
@@ -58,7 +58,7 @@ export const CHARACTERS = [
   },
   {
     id: 4, name: '緑青の精霊 ドギミゴ', short: 'ドギミゴ', rank: 'C', cost: 1.7, country: 'フルリーア国',
-    stats: { hp: 107, atk: 85, def: 54, com: 7, spd: 2, int: 15 }, el: ['草'], img: '0004', h: 0.6, flip: true,
+    stats: { hp: 107, atk: 85, def: 54, com: 7, spd: 2, int: 15 }, el: ['草'], img: '0004', h: 0.6, flip: true, model: { side: -0.9, w: 2 },
     voice: { hello: 'おきみこ', win: 'ごみごーみ', hurt: 'ご...', far: '浮黄身' },
     kit: {
       active: { name: 'おきみこ', mp: 5, target: 'all', power: 15, fx: 'leaf', text: '突進して敵全体に威力15。' },
@@ -68,7 +68,7 @@ export const CHARACTERS = [
   },
   {
     id: 5, name: 'ちいさな車掌 ミルキキシェー', short: 'ミルキキシェー', rank: 'SS', cost: 4.4, country: 'レー国',
-    stats: { hp: 35, atk: 140, def: 55, com: 33, spd: 41, int: 33 }, el: ['光', '飛'], img: '0005', h: 1,
+    stats: { hp: 35, atk: 140, def: 55, com: 33, spd: 41, int: 33 }, el: ['光', '飛'], img: '0005', h: 1, model: true,
     voice: { hello: 'しゅっぱーつ！', win: 'ポッポー！', hurt: 'ふあぁぁ...', far: 'ふあぁぁ...' },
     kit: {
       active: { name: 'しゅっぱーつ！', mp: 12, target: 'all', power: 30, fx: 'train', text: '夢の列車を走らせ、敵全体に威力30。' },

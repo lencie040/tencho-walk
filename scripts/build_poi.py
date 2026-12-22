@@ -232,14 +232,20 @@ def main(src, out):
                 continue
             found[kind][key] = {'osm': osm, 'pos': (c.x, c.y), 'name': name[:40], 'key': norm(name), 'area': area, 'tags': t}
 
-    if len({b[0] for b in borders}) != 47:
-        sys.exit(f'都道府県の境界が足りません: {len({b[0] for b in borders})}/47')
+    # 境界は誰でも編集できるので、月によって1つ壊れていることがある。
+    # 1県だけなら「どの県にも入らない地点」がその県だとわかる
+    missing = sorted(set(range(1, 48)) - {b[0] for b in borders})
+    if missing:
+        print('境界が読めない都道府県:', '、'.join(PREFS[i - 1] for i in missing))
+    if len(missing) > 1:
+        sys.exit('都道府県の境界が足りないため中止します')
 
     pois = {
         's': merge_stations(list(found['s'].values())),
         'm': merge_malls(list(found['m'].values())),
         'p': merge_parks(list(found['p'].values())),
     }
+    print({k: len(v) for k, v in pois.items()})
     for k, n in MINIMUM.items():
         if len(pois[k]) < n:
             sys.exit(f'{k} が少なすぎます: {len(pois[k])} < {n}')
@@ -261,7 +267,7 @@ def main(src, out):
         for i in items:
             p = Point(i['pos'])
             inside = [borders[k][0] for k in tree.query(p, predicate='intersects')]
-            i['pref'] = inside[0] if inside else borders[tree.nearest(p)][0]
+            i['pref'] = inside[0] if inside else missing[0] if missing else borders[tree.nearest(p)][0]
             lon, lat = round(i['pos'][0] * 1e5), round(i['pos'][1] * 1e5)
             x, y = tile(*i['pos'])
             chunks[f'{x}_{y}'][kind].append([i['id'], lon, lat, i['name'], i['pref'], i['size']])
@@ -270,6 +276,9 @@ def main(src, out):
             else:
                 prefs[i['pref']][kind].append([i['id'], lon, lat, i['name'], i['size']])
 
+    empty = [n for i, n in enumerate(PREFS) if len(prefs[i + 1]['s']) < 5 or prefs[i + 1]['p'] < 100]
+    if empty:
+        sys.exit(f"地点が少なすぎる都道府県があります: {'、'.join(empty)}")
     for d in ('c', 'pref'):
         shutil.rmtree(out / d, ignore_errors=True)
         (out / d).mkdir(parents=True)
@@ -286,7 +295,7 @@ def main(src, out):
         'prefs': [[n, len(prefs[i + 1]['s']), len(prefs[i + 1]['m']), prefs[i + 1]['p']] for i, n in enumerate(PREFS)],
         'chunks': sorted(chunks),
     })
-    print({k: len(v) for k, v in pois.items()}, 'chunks', len(chunks))
+    print('チャンク', len(chunks), '県ごと', [(n, len(prefs[i + 1]['s']), len(prefs[i + 1]['m']), prefs[i + 1]['p']) for i, n in enumerate(PREFS)])
 
 
 if __name__ == '__main__':

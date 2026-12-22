@@ -18,9 +18,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool
           pip install -q 'shapely>=2,<3'
+      - id: month
+        run: echo "m=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: 今月の中間データがあれば使う（やり直しのたびに2.6GBを落とさない）
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/poi.osm.pbf
+          key: poi-v2-${{ steps.month.outputs.m }}
       - name: 日本のOpenStreetMapデータを取得（Geofabrik）
+        if: steps.cache.outputs.cache-hit != 'true'
         run: curl -fL --retry 3 -o /tmp/japan.osm.pbf https://download.geofabrik.de/asia/japan-latest.osm.pbf
       - name: 使う地点だけ取り出す
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           osmium tags-filter /tmp/japan.osm.pbf -o /tmp/poi.osm.pbf \
             nwr/railway=station,halt,tram_stop \
@@ -28,8 +38,13 @@ jobs:
             nwr/shop=mall,department_store \
             'nwr/name=*イオン*,*ヨーカドー*,*アリオ*,*ららぽーと*,*そよら*,*ゆめタウン*,*アピタ*,*フジグラン*,*プラザ*,*イズミヤ*,*ショッピングモール*,*ショッピングセンター*,*ショッピングパーク*,*アウトレット*' \
             r/admin_level=4
-          osmium export /tmp/poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o /tmp/poi.geojsonseq
-          ls -l /tmp/poi.*
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/poi.osm.pbf
+          key: poi-v2-${{ steps.month.outputs.m }}
+      - name: 形を組み立てる
+        run: osmium export /tmp/poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o /tmp/poi.geojsonseq
       - name: ゲーム用のデータを作る
         run: python scripts/build_poi.py /tmp/poi.geojsonseq data
       - name: 変わっていたら保存して公開

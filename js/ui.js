@@ -1,7 +1,7 @@
 // 画面の部品（シート・トースト・各メニュー）。状態は main.js の app から読む
-import { COUNTRIES, ELEMENTS, ENEMIES, GACHA, GEAR, MAX_GEAR_LV, MAX_LV, charById, expNeed, gearById, gearCost, gearPower } from './data.js';
+import { COUNTRIES, ELEMENTS, ENEMIES, GACHA, GEAR, MAX_GEAR_LV, MAX_LV, charById, expNeed, gearById, gearCost, gearPower, TEAM } from './data.js';
 import { MILES } from './game.js';
-import { fmtDist } from './geo.js';
+import { distance, fmtDist } from './geo.js';
 import { icon } from './icons.js';
 import { audio } from './audio.js';
 import { enemyImg } from './battle-ui.js';
@@ -52,16 +52,33 @@ const fmtKm = (m) => `${(m / 1000).toFixed(2)}<small>km</small>`;
 export function partyPage(app, id) {
   const g = app.game, s = g.s;
   if (!id) {
-    return sheet('なかま', `<div class="cards">${s.order.map((c, i) => { const m = s.members[c], ch = charById(c); return `<button class="ccard" data-act="chara" data-id="${c}" style="--c:${COUNTRIES.find((x) => x.name === ch.country).color}"><img class="full" alt="" src="img/${ch.img}.webp"><span class="rank">${ch.rank}</span><b>${ch.short}</b><small>Lv${m.lv}　強さ ${g.power(c)}</small>${i ? '' : '<em>先頭</em>'}</button>`; }).join('')}</div><button class="btn wide" data-act="autoequip">さいきょう装備にする</button>`);
+    const n = g.team().length, row = (list, from) => `<div class="cards">${list.map((c, i) => memberCard(g, c, `data-act="chara" data-id="${c}"`, from + i === 0 ? '<em>先頭</em>' : '')).join('')}</div>`;
+    return sheet('なかま', `<h3>出撃する${n}人</h3>${row(s.order.slice(0, n), 0)}<button class="btn wide gold" data-act="team">編成をかえる</button>
+      ${s.order.length > n ? `<h3>控え</h3>${row(s.order.slice(n), n)}` : ''}<button class="btn wide ghost" data-act="autoequip">さいきょう装備にする</button><p class="note">歩いた経験値は全員に入ります。バトルの経験値は、控えには半分入ります。</p>`);
   }
   const m = s.members[id], ch = charById(id), slot = (k, name) => { const x = s.gear.find((y) => y.u === m[k]); return `<button class="slot" data-act="slot" data-id="${id}" data-k="${k}"><small>${name}</small>${x ? gearLine(x) : '<b>そうびなし</b>'}</button>`; };
-  const u = g.party()[s.order.indexOf(id)], k = ch.kit;
+  const u = g.unitOf(id), k = ch.kit, inTeam = g.team().includes(id);
   sheet(ch.name, `<div class="hero" style="--c:${COUNTRIES.find((x) => x.name === ch.country).light}"><img alt="" src="img/${ch.img}.webp"><div><span class="rank">${ch.rank}</span> ${el(ch.el)}<p>${ch.country}</p><p><b class="lv">Lv${m.lv}</b>${m.lv < MAX_LV ? `<small>つぎまで ${Math.ceil(expNeed(m.lv) - m.exp)}</small>${bar(m.exp, expNeed(m.lv), 'xp')}` : ''}</p>
     <dl><dt>体力</dt><dd>${u.mhp}</dd><dt>MP</dt><dd>${u.mmp}</dd><dt>攻撃</dt><dd>${Math.round(u.atk * u.g)}</dd><dt>防御</dt><dd>${Math.round(u.def * u.g)}</dd><dt>素早さ</dt><dd>${u.spd}</dd><dt>コミュ力</dt><dd>${u.com}</dd></dl></div></div>
     <div class="slots">${slot('w', '武器')}${slot('a', '防具')}</div>
     <ul class="skills">${[['アクティブ', k.active], ['パッシブ', k.passive], ['スペシャル', k.special], ['専用武器', k.weapon]].filter((x) => x[1]).map(([t, x]) => `<li><small>${t}</small><b>「${x.name}」</b><p>${x.text}</p></li>`).join('')}</ul>
-    <div class="row">${s.order[0] === id ? '' : `<button class="btn" data-act="lead" data-id="${id}">先頭にする</button>`}<button class="btn ghost" data-act="party">一覧へ</button></div>`);
+    <div class="row">${s.order[0] === id ? '' : inTeam ? `<button class="btn" data-act="lead" data-id="${id}">先頭にする</button>` : `<button class="btn" data-act="team">出撃メンバーに入れる</button>`}<button class="btn ghost" data-act="party">一覧へ</button></div>`);
 }
+function memberCard(g, c, attr, badge = '', cls = '') {
+  const m = g.s.members[c], ch = charById(c);
+  return `<button class="ccard ${cls}" ${attr} style="--c:${COUNTRIES.find((x) => x.name === ch.country).color}"><img class="full" alt="" src="img/${ch.img}.webp"><span class="rank">${ch.rank}</span><b>${ch.short}</b><span class="els">${el(ch.el)}</span><small>Lv${m.lv}　強さ ${g.power(c)}</small>${badge}</button>`;
+}
+// 出撃メンバーを選ぶ。押した順に並び、1人目が先頭
+let picks = [];
+export function teamPage(app, tap) {
+  const g = app.game, s = g.s, max = Math.min(TEAM, s.order.length);
+  if (tap == null) picks = g.team(); else if (picks.includes(tap)) picks = picks.filter((x) => x !== tap); else if (picks.length < max) picks.push(tap);
+  const left = max - picks.length;
+  sheet('編成', `<p class="note">出撃する${max}人を選びます。押した順に並び、1人目が先頭（地図で操作するキャラ）です。もう一度押すと外れます。</p>
+    <div class="cards">${[...s.order].sort((a, b) => a - b).map((c) => { const i = picks.indexOf(c); return memberCard(g, c, `data-act="pick" data-id="${c}" aria-pressed="${i >= 0}"`, i >= 0 ? `<em class="no">${i + 1}</em>` : '', i >= 0 ? 'on' : left ? '' : 'off'); }).join('')}</div>
+    <div class="btns"><button class="btn ghost" data-act="party">やめる</button><button class="btn gold" data-act="teamok" ${left ? 'disabled' : ''}>${left ? `あと${left}人えらぶ` : `この${max}人で出撃`}</button></div>`, { keep: tap == null ? 0 : scrollPos() });
+}
+export const teamPicks = () => picks;
 function gearLine(x) { const d = gearById(x.id), k = gearPower(d, x.lv, x.plus), v = [d.atk && `攻撃+${Math.round(d.atk * k)}`, d.def && `防御+${Math.round(d.def * k)}`, d.hp && `体力+${Math.round(d.hp * k)}`, d.spd && `素早さ+${d.spd}`].filter(Boolean).join('　'); return `<b>${d.name}${x.plus ? `<i class="plus">+${x.plus}</i>` : ''}</b>${stars(d.star)}<small>Lv${x.lv}　${v}</small>${d.skill ? `<small>${el([d.el])}${d.skill.name}（MP${d.skill.mp}・${d.skill.target === 'all' ? '全体' : '1体'}・威力${d.skill.power}）</small>` : ''}`; }
 export function gearPage(app, id, k) {
   const s = app.game.s, list = s.gear.filter((g) => gearById(g.id).kind === k).sort((a, b) => gearById(b.id).star - gearById(a.id).star || b.lv - a.lv), who = Object.fromEntries(Object.entries(s.members).filter(([, m]) => m[k]).map(([c, m]) => [m[k], +c]));
@@ -85,7 +102,7 @@ export function missionPage(app) {
     <ol class="miles">${MILES.map(([m, n], i) => `<li class="${i < d.mile ? 'done' : ''}"><b>${m / 1000}km</b><small>${icon('bond')}${n}</small></li>`).join('')}</ol>
     <h3>きょうのおねがい</h3><ul class="missions">${ms.map((m) => `<li class="${m.got ? 'got' : ''}"><div><b>${m.text}</b>${bar(m.now, m.n)}<small>${m.n >= 500 ? `${fmtDist(m.now)} / ${fmtDist(m.n)}` : `${m.now} / ${m.n}`}</small></div>${m.got ? '<span class="ok">達成</span>' : `<button class="btn sm gold" data-act="claim" data-i="${m.i}" ${m.done ? '' : 'disabled'}>${gem(m.gem)}</button>`}</li>`).join('')}</ul><p class="note">3つそろえると、さらに ${gem(100)}</p>
     <h3>きょうの目的地<small>あと${Math.max(0, 3 - d.dest)}回</small></h3>
-    ${goal ? `<div class="place"><b>${esc(goal.name)}</b><small>${app.pos ? `あと${fmtDist(app.goalDistance())}` : ''}</small><button class="btn sm ghost" data-act="ungoal">やめる</button></div>` : d.dest >= 3 ? '<p class="empty">きょうの分は全部めぐりました。おつかれさま！</p>' : (app.suggest().map((p) => `<button class="place" data-act="goal" data-id="${p.id}">${icon({ s: 'gate', m: 'shop', p: 'herb' }[p.kind])}<b>${esc(p.name)}</b><small>${fmtDist(p.d)}・${p.fresh ? 'はじめて' : '行ったことがある'}</small><span>ここへ行く</span></button>`).join('') || '<p class="empty">近くに候補が見つかりません。地図が読み込まれてから開いてください。</p>')}
+    ${goal ? `<div class="place"><b>${esc(goal.name)}</b><small>${app.pos ? `あと${fmtDist(app.goalDistance())}` : ''}</small><button class="btn sm ghost" data-act="ungoal">やめる</button></div>` : d.dest >= 3 ? '<p class="empty">きょうの分は全部めぐりました。おつかれさま！</p>' : (app.suggest().map((p) => `<button class="place" data-act="goal" data-id="${p.id}">${icon({ s: 'train', m: 'shop', p: 'park' }[p.kind])}<b>${esc(p.name)}</b><small>${fmtDist(p.d)}・${p.fresh ? 'はじめて' : '行ったことがある'}</small><span>ここへ行く</span></button>`).join('') || '<p class="empty">近くに候補が見つかりません。地図が読み込まれてから開いてください。</p>')}
     <p class="note">まわりに注意して、立ち入りできない場所や夜道は無理をしないでください。</p>`);
 }
 
@@ -103,8 +120,8 @@ export async function stampPage(app, code) {
   }
   sheet(idx.prefs[code - 1][0], '<p class="empty">読み込み中…</p>');
   try {
-    const d = await app.places.pref(code), row = (p) => { const e = s.stops[p.id]; return `<li class="${e?.[1] ? 'won' : e ? 'been' : ''}">${esc(p.name)}</li>`; };
-    sheet(idx.prefs[code - 1][0], `<button class="btn sm ghost" data-act="stamps">一覧へ</button><p class="note"><i class="k won"></i>制覇　<i class="k been"></i>立ち寄り　<i class="k"></i>まだ</p>${[['駅', d.s], ['モール', d.m]].map(([t, l]) => `<h3>${t}<small>${l.filter((p) => s.stops[p.id]?.[1]).length} / ${l.length}</small></h3><ul class="chips">${l.map(row).join('')}</ul>`).join('')}`, { cls: 'tall' });
+    const d = await app.places.pref(code), rank = (p) => { const e = s.stops[p.id]; return e?.[1] ? 0 : e ? 1 : 2; }, near = (l) => l.map((p) => [rank(p), app.pos ? distance(app.pos, p) : 0, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]), row = (p) => { const e = s.stops[p.id]; return `<li class="${e?.[1] ? 'won' : e ? 'been' : ''}">${esc(p.name)}</li>`; };
+    sheet(idx.prefs[code - 1][0], `<button class="btn sm ghost" data-act="stamps">一覧へ</button><p class="note"><i class="k won"></i>制覇　<i class="k been"></i>立ち寄り　<i class="k"></i>まだ（近い順）</p>${[['駅', near(d.s)], ['モール', near(d.m)]].map(([t, l]) => `<h3>${t}<small>${l.filter((p) => s.stops[p.id]?.[1]).length} / ${l.length}</small></h3><ul class="chips">${l.map(row).join('')}</ul>`).join('')}`, { cls: 'tall' });
   } catch { sheet('制覇帳', '<p class="empty">読み込めませんでした。電波のよい所でもう一度開いてください。</p>'); }
 }
 
@@ -136,9 +153,9 @@ export function settingsPage(app) {
 export function helpPage() {
   sheet('あそびかた', `<ul class="help">
     <li>${icon('paw')}<div><b>歩くと強くなる</b><p>距離に応じて経験値、節目で絆の結晶がもらえます。画面を閉じて歩いた分も、次に開いたとき直線距離で数えます（乗り物は数えません）。</p></div></li>
-    <li>${icon('herb')}<div><b>公園の結晶</b><p>近づいてタップすると、絆の結晶や薬が手に入ります。5分たつとまた使えます。</p></div></li>
-    <li>${icon('gate')}<div><b>駅の浮島とモールの城</b><p>守り手に勝つと制覇です。オンラインなら、ほかの人が占領した場所を奪い合えます。</p></div></li>
-    <li>${icon('sword')}<div><b>バトル</b><p>オートでもコマンドでも戦えます。属性の相性で1.5倍。スペシャルはゲージが100%で使えます。</p></div></li>
+    <li>${icon('park')}<div><b>公園の結晶</b><p>近づいてタップすると、絆の結晶や薬が手に入ります。5分たつとまた使えます。</p></div></li>
+    <li>${icon('train')}<div><b>駅の浮島とモールの城</b><p>守り手に勝つと制覇です。オンラインなら、ほかの人が占領した場所を奪い合えます。</p></div></li>
+    <li>${icon('sword')}<div><b>バトル</b><p>5人の中から3人を選んで出撃します。オートでもコマンドでも戦えます。属性の相性で1.5倍。スペシャルはゲージが100%で使えます。</p></div></li>
     <li>${icon('moon')}<div><b>ウォークモード</b><p>近くの敵や公園に自動でさわります。画面を見ずに歩けるので、散歩中はこれがおすすめです。</p></div></li></ul>
     <p class="note warn">歩きながら画面を見つめないでください。運転中は遊ばないでください。線路・私有地・閉園した公園には入らないでください。</p>`);
 }

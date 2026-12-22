@@ -201,6 +201,8 @@ const art = {
   fire: path('M27 4Q47 14 44 32L53 22C74 65 1 73 9 34Q10 28 16 21L20 30Q32 20 27 4Z','red')
     + fill('M32 54Q18 52 28 38L32 31Q47 49 32 54','#fff89c'),
   water: path('M32 4C26 15 10 28 10 40A22 20 0 0 0 54 40C54 28 38 15 32 4Z','sky') + line('M19 36Q16 43 24 48',white,4),
+  train: path('M14 12Q32 2 50 12V46Q50 52 44 52H20Q14 52 14 46Z','sky') + path('M20 18H44V32H20Z','#fffdf4') + line('M32 18V32') + dot(22,42,3.6,'gold',ink,2.6) + dot(42,42,3.6,'gold',ink,2.6) + line('M20 53L13 61M44 53L51 61M18 58H46',ink,3.4) + line('M20 13Q32 7 44 13',white,3),
+  park: path('M28 38H36V58H28Z','leather') + path('M32 4C44 4 48 14 46 18C56 20 58 34 48 39C42 45 22 45 16 39C6 34 8 20 18 18C16 14 20 4 32 4Z','green') + line('M22 20Q23 11 31 10',white,3.5) + dot(38,26,3,'rose') + dot(25,31,3,'gold') + line('M14 58H50',ink,3.4),
   plus: line('M10 32H54M32 10V54',ink,8), minus: line('M10 32H54',ink,8),
   close: line('M14 14L50 50M14 50L50 14',ink,8),
 };

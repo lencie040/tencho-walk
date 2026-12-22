@@ -1,5 +1,5 @@
 // 天鳥界さんぽ：全体の進行
-import { BOSSES, COUNTRIES, ENEMIES, REACH, TITLE, charById } from './data.js';
+import { GACHA, BOSSES, COUNTRIES, ENEMIES, REACH, TITLE, charById } from './data.js';
 import { bearing, distance, fmtDist, local, move, rng, tileCorner } from './geo.js';
 import { Game } from './game.js';
 import { WalkMeter } from './walk.js';
@@ -71,7 +71,7 @@ function intro() {
     const draw = () => {
       $('#title').onclick = null;
       $('#title').innerHTML = `<div class="t-sky"></div><div class="t-box wide"><h2>旅のしたく</h2><label class="field"><b>なまえ</b><input id="i-name" maxlength="12" placeholder="たびびと" value="${esc(s.name)}" autocomplete="off"></label>
-        <h3>所属する国</h3><div class="nations">${COUNTRIES.map((c, i) => `<button data-n="${i}" class="${i === country ? 'on' : ''}" style="--c:${c.color};--l:${c.light}"><img alt="" src="img/${charById(c.chara).img}f.webp"><b>${c.name}</b></button>`).join('')}</div><p class="n-text">${COUNTRIES[country].text}<br><small>5人とも最初から仲間です。国は、占領した駅の旗の色になります。</small></p>
+        <h3>所属する国</h3><div class="nations">${COUNTRIES.map((c, i) => `<button data-n="${i}" class="${i === country ? 'on' : ''}" style="--c:${c.color};--l:${c.light}"><img alt="" src="img/${charById(c.chara).img}f.webp"><b>${c.name}</b></button>`).join('')}</div><p class="n-text">${COUNTRIES[country].text}<br><small>5人とも最初から仲間です。出撃する3人は「なかま」でいつでも変えられます。国は、占領した駅の旗の色になります。</small></p>
         ${app.demo ? '' : `<label class="tg"><span><b>みんなで駅を取り合う</b><small>占領した駅・時刻・なまえ・国・守りの編成がほかの人に伝わります。通信はP2Pなので、つながった相手には技術的にIPアドレスが見えます。現在地そのものは送りません。あとから変えられます。</small></span><input type="checkbox" id="i-online"><i></i></label>`}
         <p class="note warn">歩きながらの画面の見つめすぎ、運転中のプレイ、立ち入り禁止の場所に注意してください。</p><button class="btn big gold" data-go>出発する</button></div>`;
     };
@@ -196,13 +196,13 @@ async function tick() {
       if (key !== rangeKey) {
         rangeKey = key;
         const ring = []; for (let i = 0; i <= 48; i++) { const q = move(app.pos, i * 7.5, SPAWN_REACH); ring.push([q.lon, q.lat]); }
-        field.data('range', [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }]);
+        field.data('range', [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }, { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [app.pos.lon, app.pos.lat] } }]);
         if (!ringAt || distance(ringAt, app.pos) > 250) { ringAt = app.pos; await app.places.ensure(app.pos, 2500); farData(app.pos, 2500); }
       }
     }
     // 立ち寄りスタンプは近づくだけで押される（電車で通過しただけでは押さない）
     if (!meter.vehicle && app.fix.acc <= 100) for (const { p, d } of spots) if (p.kind !== 'p' && d <= reach(p)) {
-      const r = g.stampStop(p); if (r) { toast(`${icon('gate')}<div><b>${esc(p.name)}</b>${r.first ? 'にはじめて立ち寄った！' : 'に立ち寄った'} ${ui.gem('+' + r.gem)}</div>`); audio.sfx('coin'); }
+      const r = g.stampStop(p); if (r) { toast(`${icon(p.kind === 'm' ? 'shop' : 'train')}<div><b>${esc(p.name)}</b>${r.first ? 'にはじめて立ち寄った！' : 'に立ち寄った'} ${ui.gem('+' + r.gem)}</div>`); audio.sfx('coin'); }
     }
     const goal = g.today().goal; world.goal = goal;
     if (goal && distance(app.pos, goal) <= Math.min(reach(goal), 130)) { const r = g.reachGoal(goal); if (r) { toast(`${icon('comet')}<div><b>目的地「${esc(goal.name)}」に着いた！</b> ${ui.gem('+' + r.gem)} ${ui.shard('+' + r.shard)}</div>`, 'good'); audio.sfx('unlock'); } }
@@ -228,7 +228,7 @@ let nearId = '';
 function nearCard(spots) {
   const x = field.free ? null : spots.find(({ p, d }) => p.kind !== 'p' && d <= reach(p)), c = x && app.book.get(x.p.id), id = x ? x.p.id + (c?.t || '') + app.game.conquered(x.p.id) : '';
   if (id === nearId) return; nearId = id;
-  $('#near').innerHTML = x ? `<button data-act="place" data-id="${x.p.id}" style="--c:${c ? COUNTRIES[c.c].color : '#a79fbd'}">${icon(x.p.kind === 'm' ? 'shop' : 'gate')}<span><small>${c ? `${COUNTRIES[c.c].name}が占領中` : '守り手がいる'}</small><b>${esc(x.p.name)}</b></span><em>${c?.k === app.game.s.id?.pub ? '見る' : 'いどむ'}</em></button>` : '';
+  $('#near').innerHTML = x ? `<button data-act="place" data-id="${x.p.id}" style="--c:${c ? COUNTRIES[c.c].color : '#a79fbd'}">${icon(x.p.kind === 'm' ? 'shop' : 'train')}<span><small>${c ? `${COUNTRIES[c.c].name}が占領中` : '守り手がいる'}</small><b>${esc(x.p.name)}</b></span><em>${c?.k === app.game.s.id?.pub ? '見る' : 'いどむ'}</em></button>` : '';
 }
 function goalChip() {
   const g = app.game.today().goal, e = $('#goal'); e.hidden = !g || field.free; if (e.hidden) return;
@@ -252,9 +252,9 @@ function tap(pt) {
 }
 function guardians(p) { // だれも占領していない場所の守り手
   const r = rng(p.id + Math.floor(Date.now() / (7 * 86400e3))), base = app.game.level();
-  const lv = Math.max(1, Math.round(base * (0.8 + p.size * 0.06) + p.size - 1));
+  const lv = Math.max(1, Math.round(base * (0.8 + p.size * 0.06) + (p.size - 1) * Math.min(1, base / 12)));
   if (p.kind === 'm') return [mobUnit(BOSSES[Math.floor(r() * BOSSES.length)], lv, 'e0', 1)];
-  const pool = Object.keys(ENEMIES).filter((k) => !ENEMIES[k].boss), n = base < 4 ? 2 : p.size >= 3 ? 4 : 3;
+  const pool = Object.keys(ENEMIES).filter((k) => !ENEMIES[k].boss), n = base < 4 ? 2 : 3;
   return Array.from({ length: n }, (_, i) => mobUnit(pool[Math.floor(r() * pool.length)], lv, 'e' + i, 1, 'guard'));
 }
 function defenders(c) { const v = vigor(c); return c.p.map((m, i) => { const u = charUnit(loadout(m), 'e' + i, 1); u.mhp = u.hp = Math.round(u.mhp * v); u.gauge = 30; return u; }); }
@@ -270,7 +270,7 @@ function placeSheet(p, o) {
   sheet(esc(p.name), `${head}<div class="hold" style="--c:${c ? COUNTRIES[c.c].color : '#8f86a8'};--l:${c ? COUNTRIES[c.c].light : '#e8e3f2'}"><small>${c ? `${COUNTRIES[c.c].name}　${mine ? 'あなた' : esc(c.n) + ' さん'}の占領` : p.kind === 'm' ? 'モールの奥にひそむボス' : 'この駅の守り手'}</small>
       <div class="guards">${foes.map((u) => `<span>${u.kind === 'char' ? ui.face(u.ref) : `<img class="mob" alt="" src="${ui.enemySrc(u.ref)}">`}<b>${u.name}</b><small>Lv${u.lv}</small></span>`).join('')}</div>${c ? `<small>守り手の元気 ${Math.round(v * 100)}%</small>${ui.bar(v, 1, 'vig')}` : ''}</div>
     <p class="note center">${st?.[1] ? `制覇済み（${st[1]}勝）` : 'まだ制覇していません'}　立ち寄り ${st?.[0] || 0}日</p>
-    ${ok ? mine ? '<button class="btn wide big" data-act="regard" data-id="' + p.id + '">いまの5人に守りを入れかえる</button>' : `<button class="btn wide big gold" data-act="fight" data-id="${p.id}">${ally ? '仲間と手合わせする' : 'いどむ'}</button>` : `<p class="center">あと${fmtDist(Math.max(10, d - reach(p)))}近づくと、いどめます</p>`}
+    ${ok ? mine ? '<button class="btn wide big" data-act="regard" data-id="' + p.id + '">いまの3人に守りを入れかえる</button>' : `<button class="btn wide big gold" data-act="fight" data-id="${p.id}">${ally ? '仲間と手合わせする' : 'いどむ'}</button>` : `<p class="center">あと${fmtDist(Math.max(10, d - reach(p)))}近づくと、いどめます</p>`}
     ${ally ? '<p class="note center">同じ国の占領はそのままで、勝てば制覇になります。</p>' : ''}
     ${app.demo || !g.s.online ? '' : `<label class="tg"><span><b>ここの占領は知らせない</b><small>自宅の最寄り駅などに。この端末の中だけに記録します</small></span><input type="checkbox" data-home="${p.id}" ${priv ? 'checked' : ''}><i></i></label>`}${go}`, o);
 }
@@ -310,13 +310,17 @@ async function fightPlace(p) {
     ringAt = null; rangeKey = ''; nearId = '';
     sheet(keep ? '手合わせに勝った！' : '占領した！', `<div class="hero win" style="--c:${COUNTRIES[app.game.s.country].light}"><img alt="" src="img/${charById(app.game.s.order[0]).img}.webp"><div><p class="say">「${charById(app.game.s.order[0]).voice.win}」</p><h3>${esc(p.name)}</h3><p>${b.first ? 'はじめて制覇しました' : '制覇しました'}</p>${prize({ ...b, exp: a.exp })}</div></div><button class="btn wide" data-act="close">とじる</button>`, { fresh: true });
     audio.sfx('unlock');
-  } else if (r?.result === 'lose') toast('守り手は強かった... 装備を強化するか、レベルを上げて挑もう');
+  } else if (r?.result === 'lose') {
+    const g = app.game, lv = Math.max(...foes.map((f) => f.lv || 1)), can = g.s.gems >= GACHA.cost;
+    sheet('まけてしまった...', `<div class="hero"><img alt="" src="img/${charById(g.s.order[0]).img}.webp"><div><h3>${esc(p.name)}</h3><p>相手は Lv${lv}、こちらは Lv${g.level()}。HPは戻っているので、いつでも挑み直せます。</p><p class="note">レベルは歩いたりマップの敵を倒すと上がります。${can ? '結晶があるので、泉で装備を増やすのもおすすめです。' : ''}相手の属性に合わせて編成を変えるのも手です。</p></div></div>
+      <div class="btns"><button class="btn gold" data-act="fight" data-id="${p.id}">もう一度いどむ</button><button class="btn" data-act="party">編成と装備をみる</button>${can ? '<button class="btn ghost" data-act="gacha">泉へ</button>' : ''}</div>`, { fresh: true });
+  }
   app.game.save(); tick();
 }
 function usePark(p) {
   if (!near(p)) return;
   const r = app.game.visitPark(p); if (!r) return;
-  audio.sfx('gather'); audio.sfx('coin'); toast(`${icon('herb')}<div><b>${esc(p.name)}</b>${r.first ? '（はじめて！）' : ''}${prize(r)}</div>`, 'good'); placeSheet(p, {}); tick();
+  audio.sfx('gather'); audio.sfx('coin'); toast(`${icon('park')}<div><b>${esc(p.name)}</b>${r.first ? '（はじめて！）' : ''}${prize(r)}</div>`, 'good'); placeSheet(p, {}); tick();
 }
 
 // ---------- ウォークモード ----------
@@ -383,6 +387,8 @@ const ACT = {
   menu: () => ui.menuPage(app), war: () => ui.warPage(app), zukan: () => ui.zukanPage(app), help: () => ui.helpPage(), settings: () => ui.settingsPage(app),
   slot: (d) => ui.gearPage(app, +d.id, d.k), equip: (d) => { app.game.equip(+d.id, d.k, d.u ? +d.u : null); audio.sfx('click'); ui.gearPage(app, +d.id, d.k); }, enhance: (d) => { if (app.game.enhance(+d.u)) audio.sfx('levelup'); ui.gearPage(app, +d.id, d.k); },
   lead: (d) => { const o = app.game.s.order; o.splice(o.indexOf(+d.id), 1); o.unshift(+d.id); app.game.dirty = true; toast(`${ui.face(+d.id)}<div>「${charById(+d.id).voice.hello}」</div>`); ui.partyPage(app); ui.hud(app); },
+  team: () => ui.teamPage(app), pick: (d) => { audio.sfx('click'); ui.teamPage(app, +d.id); },
+  teamok: () => { if (app.game.setTeam(ui.teamPicks())) { const c = app.game.s.order[0]; audio.sfx('grant'); toast(`${ui.face(c)}<div>「${charById(c).voice.hello}」</div>`); app.game.save(); ui.partyPage(app); ui.hud(app); } },
   autoequip: () => { app.game.autoEquip(); audio.sfx('grant'); toast('さいきょう装備にした'); ui.partyPage(app); },
   pull: (d) => { const r = app.game.pull(+d.n); if (r) { audio.sfx('unlock'); ui.gachaPage(app, r); ui.hud(app); } },
   claim: (d) => { const r = app.game.claimMission(+d.i); if (r) { audio.sfx('coin'); toast(`${ui.gem('+' + r.gem)}${r.all ? ` 3つ達成のごほうび ${ui.gem('+' + r.all)}` : ''}`, 'good'); } ui.missionPage(app); ui.hud(app); },

@@ -31,7 +31,9 @@ CHAIN = re.compile(r'^(イオン(?!シネマ|薬局|銀行|ペット|バイク|�
                    r'|AEON|そよら|イトーヨーカドー|アリオ|Ario|ゆめタウン|アピタ|フジグラン|アル・プラザ|アルプラザ|イズミヤ)')
 MALL_NAME = re.compile(r'イオンモール|イオンタウン|イオンスタイル|イオンレイクタウン|ららぽーと|^アリオ|イトーヨーカドー|'
                        r'ショッピングモール|ショッピングセンター|ショッピングパーク|アウトレット')
-NOT_MALL = re.compile(r'商店街|駐車|駐輪|立体P|パーキング|バス|行き|前$|入口|出口|交差点|跡地|建設|予定|倉庫|事務所|店員')
+NOT_MALL = re.compile(r'^旧|閉店|閉鎖|商店街|駐車|駐輪|立体P|パーキング|バス|行き|前$|入口|出口|交差点|跡地|建設|予定|倉庫|事務所|店員')
+# 駅として登録されているが、寺や園内の乗り物・案内板など、電車の駅ではないもの
+NOT_STATION = re.compile(r'^(駐車場|寺務所|本堂|山頂|冒険ステーション|First floor|HAGA FOREST STATION|旧出雲広瀬)$|(のりば|乗り場)$|^坑(外|道)|交通遊園')
 # shop=mall / department_store と登録されていても、モールとは呼びにくい店
 SMALL_SHOP = re.compile(r'無印良品|ダイソー|セリア|キャンドゥ|ロフト|LOFT|ドン・?キホーテ|ドンキ|ニトリ|トライアル|ラ・ムー|ニシムタ|ナフコ|ホームセンター|リサイクル|'
                         r'Duty Free|免税|しまむら|ユニクロ|UNIQLO|コーナン|カインズ|コメリ|ハードオフ|ブックオフ|セカンドストリート|業務スーパー|道の駅|'
@@ -69,7 +71,7 @@ def classify(t):
     if t.get('railway') in ('station', 'halt', 'tram_stop'):
         freight = t.get('station') == 'freight' or t.get('railway:traffic_mode') == 'freight' or '貨物' in name
         gone = any(t.get(k) in ('yes', 'only') for k in ('disused', 'abandoned')) or t.get('usage') == 'tourism'
-        if not name or freight or gone or '信号場' in name or '信号所' in name:
+        if not name or freight or gone or '信号場' in name or '信号所' in name or NOT_STATION.search(name.strip()):
             return None
         return 's'
     if t.get('leisure') in ('park', 'garden', 'playground'):
@@ -92,6 +94,8 @@ def classify(t):
 def station_name(t):
     name = (t.get('name:ja') or t.get('name')).strip()
     name = re.split(r'[;；]', name)[0].strip()
+    # 「押上〈スカイツリー前〉」「人形町 (都営地下鉄浅草線)」は、となりの同名駅とまとめられるよう駅名だけにする
+    name = re.sub(r'\s*(〈[^〉]*〉|[（(][^）)]*線[^）)]*[）)])$', '', name).strip() or name
     return name[:-1] if len(name) > 2 and name.endswith('駅') else name
 
 

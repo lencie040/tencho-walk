@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { MercatorCoordinate } from '../lib/maplibre-gl.mjs';
 import { blobTexture, glowTexture } from './util.js';
 import { enemyTexture } from './sprites.js';
-import { CHARACTERS, COUNTRIES, ENEMIES, charById } from './data.js';
+import { CHARACTERS, COUNTRIES, ENEMIES, charById, TEAM } from './data.js';
 import { local, mpp } from './geo.js';
 
 const V3 = THREE.Vector3;
@@ -155,14 +155,16 @@ export class World {
     this.renderer.render(this.front, this.camera);
     this.renderer.resetState();
   }
-  // 5人の並び。trail: 先頭が通った場所
+  // 出撃メンバーの並び。trail: 先頭が通った場所
   placeParty(order, trail, unit, walking, sinP) {
     this.party.forEach((g) => { g.visible = false; });
-    order.slice(0, 5).forEach((id, i) => {
+    order.slice(0, TEAM).forEach((id, i) => {
       const g = this.party[CHARACTERS.findIndex((c) => c.id === id)], c = charById(id), gap = i * 34 * unit;
       let p = trail[0], left = gap;
       for (let n = 1; n < trail.length && left > 0; n++) { const a = trail[n - 1], b = trail[n], d = Math.hypot(a.x - b.x, a.z - b.z); if (d >= left) { p = { x: a.x + ((b.x - a.x) * left) / d, z: a.z + ((b.z - a.z) * left) / d }; left = 0; } else { p = b; left -= d; } }
-      g.visible = true; g.position.set(p.x, 0, p.z);
+      // まっすぐ歩いても重ならないよう、左右に少しずらす
+      const yaw = (this.field.map.getBearing() * Math.PI) / 180, off = i ? (i % 2 ? 1 : -1) * 17 * unit : 0;
+      g.visible = true; g.position.set(p.x + Math.cos(yaw) * off, 0, p.z + Math.sin(yaw) * off);
       const bob = walking ? Math.abs(Math.sin(this.time * 7 + i * 1.1)) * 0.07 : Math.sin(this.time * 2 + i) * 0.012, s = (i ? 70 : 104) * (0.35 + 0.65 * c.h) * unit;
       this.aim(g, s, sinP); g.userData.mesh.position.y = s * (0.02 + bob);
     });

@@ -21,8 +21,8 @@ export function charUnit(o, uid, side) {
     spd: 25 + c.stats.spd + add.spd, com: c.stats.com, el: c.el, kit: c.kit, wskill: w ? { ...w.skill, el: w.el } : null, voice: c.voice,
   });
 }
-// 役割ごとの強さ。数値は tests/battle.test.mjs の勝率で合わせてある
-const ROLE = { normal: { hp: 1, atk: 1.4 }, gold: { hp: 1.6, atk: 1.3 }, big: { hp: 2.8, atk: 2 }, guard: { hp: 2.4, atk: 2.9 }, boss: { hp: 1.4, atk: 3.1 } };
+// 役割ごとの強さ（3人で挑む前提）。数値は tests/battle.test.mjs の勝率で合わせてある
+const ROLE = { normal: { hp: 1, atk: 1.4 }, gold: { hp: 1.6, atk: 1.3 }, big: { hp: 2.4, atk: 1.9 }, guard: { hp: 1.9, atk: 2.3 }, boss: { hp: 1, atk: 1.55 } };
 export function mobUnit(id, lv, uid, side, role = 'normal') {
   const e = ENEMIES[id], g = growth(Math.max(1, lv)), k = ROLE[e.boss ? 'boss' : role];
   return base({

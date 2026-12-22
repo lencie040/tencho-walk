@@ -24,7 +24,7 @@ test('届く順番がちがっても同じ結果になる', async () => {
 });
 test('未来の時刻・期限切れ・変な値は受け取らない', async () => {
   const me = await newIdentity(), now = Date.now();
-  for (const o of [{ now: now + 600e3 }, { now: now - 15 * 86400e3 }, { place: 'p1abc' }, { party: [[1, 99, null, null]] }, { party: [[1, 5, ['a31', 1, 0], null]] }, { party: [[1, 5, null, null], [1, 5, null, null]] }, { country: 9 }]) assert.equal(validShape(await mk(me, o)), false, JSON.stringify(o));
+  for (const o of [{ now: now + 600e3 }, { now: now - 15 * 86400e3 }, { place: 'p1abc' }, { party: [[1, 99, null, null]] }, { party: [[1, 5, ['a31', 1, 0], null]] }, { party: [[1, 5, null, null], [1, 5, null, null]] }, { party: [1, 2, 3, 4].map((i) => [i, 5, null, null]) }, { party: [] }, { country: 9 }]) assert.equal(validShape(await mk(me, o)), false, JSON.stringify(o));
   for (const x of [null, 1, 'a', {}, { s: {} }]) assert.equal(validShape(x), false);
 });
 test('時計が遅れていても、奪い返した記録が負けない', async () => {

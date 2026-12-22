@@ -23,7 +23,7 @@ globalThis.window = { Peer }; globalThis.location = { search: '' };
 const { Online } = await import('../js/online.js');
 const { ClaimBook, makeClaim, newIdentity } = await import('../js/claims.js');
 const wait = async (f, ms = 8000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('時間切れ'); await new Promise((r) => setTimeout(r, 15)); } };
-const party = [1, 2, 3, 4, 5].map((id) => [id, 60, ['w51', 20, 5], ['a51', 20, 5]]);
+const party = [2, 3, 5].map((id) => [id, 60, ['w51', 20, 5], ['a51', 20, 5]]);
 const mk = (id, place, now) => makeClaim(id, { place, name: 'あいうえおかきくけこさし', country: 1, party, now });
 const node = () => { const b = new ClaimBook(), got = []; return { b, got, o: new Online(b, { status() {}, claims: (l) => got.push(...l) }) }; };
 

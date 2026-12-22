@@ -77,6 +77,8 @@ export const CHARACTERS = [
     },
   },
 ];
+// 戦いに出る人数。仲間（CHARACTERS）が増えてもこの人数を選んで出撃する
+export const TEAM = 3;
 export const charById = (id) => CHARACTERS.find((c) => c.id === id);
 
 // 敵（絵と名前は天鳥界オンラインから）。when: よく出る時間帯  near: 出やすい場所

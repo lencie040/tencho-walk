@@ -1,6 +1,6 @@
 // 駅・モールの占領記録。P2Pで交換しても食い違わないように「時刻が新しいほうを採用」し、
 // 記録ごとに電子署名を付けて、なりすましや中継中の書き換えを弾く（画面に依存しない）
-import { CHARACTERS, COUNTRIES, MAX_GEAR_LV, MAX_LV, MAX_PLUS, gearById } from './data.js';
+import { CHARACTERS, COUNTRIES, MAX_GEAR_LV, MAX_LV, MAX_PLUS, gearById, TEAM } from './data.js';
 
 export const CLAIM_LIFE = 14 * 86400e3; // 2週間で自然にもとの守り手へ戻る
 const SKEW = 90e3;                      // 相手の時計のずれをゆるす幅
@@ -33,7 +33,7 @@ export function validShape(c, now = Date.now()) {
     && Number.isSafeInteger(c.t) && c.t <= now + SKEW && c.t > now - CLAIM_LIFE
     && typeof c.k === 'string' && /^[\w-]{87}$/.test(c.k) && typeof c.g === 'string' && /^[\w-]{86}$/.test(c.g)
     && typeof c.n === 'string' && c.n.length > 0 && c.n === cleanText(c.n, 12) && int(c.c, 0, COUNTRIES.length - 1)
-    && Array.isArray(c.p) && c.p.length >= 1 && c.p.length <= 5 && new Set(c.p.map((m) => m?.[0])).size === c.p.length
+    && Array.isArray(c.p) && c.p.length >= 1 && c.p.length <= TEAM && new Set(c.p.map((m) => m?.[0])).size === c.p.length
     && c.p.every((m) => Array.isArray(m) && m.length === 4 && CHARACTERS.some((x) => x.id === m[0]) && int(m[1], 1, MAX_LV) && gearOk(m[2], 'w') && gearOk(m[3], 'a'));
 }
 export async function verify(c) {

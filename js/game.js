@@ -1,5 +1,5 @@
 // 進行とセーブ。ごほうびの計算はすべてここ（画面には触らない）
-import { CHARACTERS, ENEMIES, GACHA, GEAR, MAX_GEAR_LV, MAX_LV, MAX_PLUS, PARK_COOLDOWN, expNeed, gearById, gearCost } from './data.js';
+import { CHARACTERS, ENEMIES, GACHA, GEAR, MAX_GEAR_LV, MAX_LV, MAX_PLUS, PARK_COOLDOWN, expNeed, gearById, gearCost, TEAM } from './data.js';
 import { dayKey, rng, tileOf } from './geo.js';
 import { charUnit } from './battle.js';
 
@@ -112,7 +112,7 @@ export class Game {
   }
 
   // ---- 公園・駅・モール ----
-  communication() { return this.s.order.slice(0, 5).reduce((n, id) => n + CHARACTERS.find((c) => c.id === id).stats.com, 0) / 1000; }
+  communication() { return this.team().reduce((n, id) => n + CHARACTERS.find((c) => c.id === id).stats.com, 0) / 1000; }
   parkWait(id, now = Date.now()) { return Math.max(0, (this.s.parks[id]?.[1] || 0) + PARK_COOLDOWN - now); }
   visitPark(p, now = Date.now()) {
     if (this.parkWait(p.id, now) > 0) return null;
@@ -155,19 +155,28 @@ export class Game {
   }
 
   // ---- 戦い ----
-  level() { const l = this.s.order.map((id) => this.s.members[id].lv); return Math.round(l.reduce((a, b) => a + b, 0) / l.length); }
+  // order の先頭3人が出撃メンバー、残りは控え
+  team() { return this.s.order.slice(0, TEAM); }
+  setTeam(ids) {
+    const pick = [...new Set(ids)].filter((id) => this.s.order.includes(id)).slice(0, TEAM);
+    if (pick.length < Math.min(TEAM, this.s.order.length)) return false;
+    this.s.order = [...pick, ...this.s.order.filter((id) => !pick.includes(id))]; this.emit('team'); return true;
+  }
+  level() { const l = this.team().map((id) => this.s.members[id].lv); return Math.round(l.reduce((a, b) => a + b, 0) / l.length); }
   loadout(id) {
     const m = this.s.members[id], g = (u) => { const x = this.s.gear.find((y) => y.u === u); return x ? [x.id, x.lv, x.plus] : null; };
     return { id, lv: m.lv, w: g(m.w), a: g(m.a) };
   }
-  party() { return this.s.order.slice(0, 5).map((id, i) => charUnit(this.loadout(id), 'a' + i, 0)); }
-  snapshot() { return this.s.order.slice(0, 5).map((id) => { const l = this.loadout(id); return [l.id, l.lv, l.w, l.a]; }); }
-  power(id) { const u = charUnit(this.loadout(id), 'x', 0); return Math.round((u.mhp + (u.atk + u.def) * u.g * 1.2 + u.spd) / 3); }
-  exp(n, quiet) {
-    const ups = [];
+  unitOf(id, uid = 'x') { return charUnit(this.loadout(id), uid, 0); }
+  party() { return this.team().map((id, i) => this.unitOf(id, 'a' + i)); }
+  snapshot() { return this.team().map((id) => { const l = this.loadout(id); return [l.id, l.lv, l.w, l.a]; }); }
+  power(id) { const u = this.unitOf(id); return Math.round((u.mhp + (u.atk + u.def) * u.g * 1.2 + u.spd) / 3); }
+  // 歩いた分は全員に同じだけ、戦った分は控えに半分
+  exp(n, quiet, bench = 1) {
+    const ups = [], team = this.team();
     for (const id of this.s.order) {
       const m = this.s.members[id]; if (m.lv >= MAX_LV) continue;
-      m.exp += n;
+      m.exp += team.includes(id) ? n : n * bench;
       while (m.lv < MAX_LV && m.exp >= expNeed(m.lv)) { m.exp -= expNeed(m.lv); m.lv++; ups.push([id, m.lv]); }
       if (m.lv >= MAX_LV) m.exp = 0;
     }
@@ -181,9 +190,9 @@ export class Game {
     const r = { exp: Math.round(exp * k), shard: Math.round((1 + foes.length * 0.8) * k * up), gem: spawn.kind === 'gold' ? 12 : spawn.kind === 'big' ? 6 : Math.random() < 0.3 ? 1 : 0, potion: Math.random() < 0.12 ? 1 : 0 };
     s.shards += r.shard; s.gems += r.gem; s.potions = Math.min(30, s.potions + r.potion); s.wins++;
     if (spawn.id) this.kill(spawn.id, spawn.until);
-    this.count('kills', foes.length); r.up = this.exp(r.exp); this.emit('win'); return r;
+    this.count('kills', foes.length); r.up = this.exp(r.exp, false, 0.5); this.emit('win'); return r;
   }
-  winStop(foes) { const n = Math.round(foes.reduce((t, f) => t + 14 + f.lv * 4, 0)); for (const f of foes) if (f.kind === 'mob') this.s.zukan[f.ref] = (this.s.zukan[f.ref] || 0) + 1; this.s.wins++; return { exp: n, up: this.exp(n) }; }
+  winStop(foes) { const n = Math.round(foes.reduce((t, f) => t + 14 + f.lv * 4, 0)); for (const f of foes) if (f.kind === 'mob') this.s.zukan[f.ref] = (this.s.zukan[f.ref] || 0) + 1; this.s.wins++; return { exp: n, up: this.exp(n, false, 0.5) }; }
   kill(id, until) { const now = Date.now(); for (const k in this.s.dead) if (this.s.dead[k] < now) delete this.s.dead[k]; this.s.dead[id] = until; }
 
   // ---- 装備 ----
@@ -218,13 +227,13 @@ export class Game {
     for (const k in this.s.members) if (u != null && this.s.members[k][slot] === u) this.s.members[k][slot] = this.s.members[id][slot];
     this.s.members[id][slot] = u; this.emit('gear');
   }
-  // 属性が合う武器を優先して、強い順に配る
+  // 属性が合う武器を優先して、出撃する3人から強い順に配る
   autoEquip() {
     const val = (g, c) => { const d = gearById(g.id), k = (1 + 0.04 * (g.lv - 1)) * (1 + 0.1 * g.plus); return (d.kind === 'w' ? d.atk + (c.el.includes(d.el) ? 6 : 0) : d.def + d.hp * 0.6 + d.atk) * k; };
     for (const slot of ['w', 'a']) {
       const pool = this.s.gear.filter((g) => gearById(g.id).kind === slot), pairs = [];
       for (const id of this.s.order) { this.s.members[id][slot] = null; for (const g of pool) pairs.push([val(g, CHARACTERS.find((c) => c.id === id)) , id, g.u]); }
-      pairs.sort((a, b) => b[0] - a[0]); const used = new Set();
+      const team = this.team(); pairs.sort((a, b) => team.includes(b[1]) - team.includes(a[1]) || b[0] - a[0]); const used = new Set();
       for (const [, id, u] of pairs) if (this.s.members[id][slot] == null && !used.has(u)) { this.s.members[id][slot] = u; used.add(u); }
     }
     this.emit('gear');

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>天鳥界さんぽ</title>
+<meta name="description" content="日本全国の駅・ショッピングモール・公園をめぐる位置情報RPG。天鳥界の5人と、いつもの街を冒険しよう。">
+<meta name="theme-color" content="#69b9f7">
+<meta property="og:title" content="天鳥界さんぽ"><meta property="og:description" content="日本全国の駅・モール・公園をめぐる位置情報RPG">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="天鳥界さんぽ">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="img/icon-180.png"><link rel="icon" href="img/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="lib/maplibre-gl.css"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="hud" hidden>
+  <button id="me" class="plate" data-act="party" aria-label="パーティー"></button>
+  <div id="topright"><div id="gems" class="pill"></div><button id="net" class="pill" data-act="settings"></button></div>
+  <button id="walk" data-act="missions" aria-label="きょうの歩数とおねがい"></button>
+  <div id="goal" class="pill" hidden></div>
+  <div id="left"><button class="round" data-act="free" id="b-free"></button><button class="round" data-act="north" id="b-north"></button></div>
+  <div id="right"><button class="round big" data-act="walkmode" id="b-walk"></button></div>
+  <div id="near"></div>
+  <div id="stick" hidden><i></i></div>
+  <nav id="dock"></nav>
+</div>
+<div id="shade" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" hidden></section>
+<div id="toasts" aria-live="polite"></div>
+<div id="title"></div>
+<footer id="credit">© <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></footer>
+<script src="lib/peerjs.min.js" defer></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

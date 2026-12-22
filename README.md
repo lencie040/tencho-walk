@@ -44,7 +44,7 @@
 1. `img/` に全身 `0006.webp` と顔 `0006f.webp` を置く
 2. `js/data.js` の `CHARACTERS` に1件足す
 
-仲間・編成・図鑑には自動で出ます。出撃人数は同じファイルの `TEAM` です。
+仲間と編成の画面には自動で出ます。出撃人数は同じファイルの `TEAM` です。
 
 ## 開発
 
@@ -65,4 +65,4 @@ node --test tests/*.test.mjs
 - `data/` は © OpenStreetMap contributors、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
 - 地図の表示は © OpenFreeMap © OpenMapTiles Data from OpenStreetMap
 - `lib/` の MapLibre GL JS・three.js・PeerJS は、それぞれのライセンス（`lib/LICENSES.txt`）
-- キャラクターとイラスト（`img/`）は作者のもので、無断利用はできません
+- キャラクターとイラスト（`img/`）の権利は作者にあります

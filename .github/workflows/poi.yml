@@ -60,5 +60,7 @@ jobs:
           git commit -q -m "駅・モール・公園データを更新 ($(date +%F))"
           git pull -q --rebase
           git push -q
-          # Actionsからのpushでは公開が自動で走らないので、明示的に頼む（Pagesがまだ無ければ何もしない）
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
+          # ふつうはpushだけで公開が始まる。30秒たっても始まっていなければ、明示的に頼む
+          sleep 30
+          now=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq .commit || true)
+          [ "$now" = "$(git rev-parse HEAD)" ] || gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
